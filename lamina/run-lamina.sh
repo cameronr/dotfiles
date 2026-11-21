@@ -15,6 +15,15 @@
 # Rollback: IMAGE=lamina:main-20261120. The strata-era runners in ~/dotfiles/strata have no image on
 # this box any more (2026-11-20), so that path is a rebuild from its own source, not a tag.
 #
+# The configs/ here are in the shape the server itself writes: top-level "model", the cards as "gpu"
+# (named, so a --gpus device=N run cannot silently move the model), and "args" as an object holding
+# only what differs from the engine's defaults. Regenerate rather than hand-edit after an engine
+# upgrade:  docker run --rm --gpus all --entrypoint /opt/lamina/build/lamina-server \
+#   -v ~/strata-data:/data:ro -v <conf>:/cfg/lamina.json:ro -v <out-dir>:/out \
+#   lamina:main --config /cfg/lamina.json --write-config /out/<conf>
+# then strip the vision.cuda_device it pins.  lamina-server --config <conf> --check prints the
+# resolved engine line, which is how you prove a rewrite starts the same process it replaces.
+#
 # The model files, MTP draft layer and learned expert profile are already under /data
 # (~/strata-data); nothing is downloaded.
 #
