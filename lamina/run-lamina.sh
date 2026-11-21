@@ -71,8 +71,9 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
 # one card gets the single config, "all" (the 4090+3090 pair) the dual
 # Eval (2026-11-05): defaults switched to unsloth Dynamic 3.1 UD-IQ4_XS (the -v31 configs: 4-shard
-# V3.1 files, thinking-mode sampling temp 1.0). Rollback: CONF=ud-iq4_xs-dual.json (the V3 files
-# stay under /data/models/unsloth-UD-IQ4_XS).
+# V3.1 files, thinking-mode sampling temp 1.0). There is no config-level rollback to the V3 files:
+# that model is off this box, and those configs are in configs/.trash with a manifest. Roll back on
+# the image instead (IMAGE= below).
 if [ "$GPUS" = "all" ]; then
   CONF="${CONF:-ud-iq4_xs-v31-dual.json}"
 else
