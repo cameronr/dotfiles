@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Start the fork container running THIS FORK's engine (lamina-era image layout).
 #
-# The lamina image builds THIS FORK from the Dockerfile on the fork's fork/docker branch
-# (upstream removed its own image, db378e8ba, and the fork's recipe was never merged to main).
-# Copy that branch's Dockerfile and .dockerignore into a clean checkout before `docker build`;
-# the ignore matters, a worktree's build-*/ trees are gigabytes. Its programs sit flat in
-# /opt/lamina/build: lamina-server, with the engine beside it. Since upstream's ef99402c8..3aed0f4f7
-# there is no lamina-vision to ship at all (the image encoder is a part of the server), and a config's
-# "vision.exe" and "vision.model" keys are read by nothing in it: they stay only for the pre-lend
-# rollback images, which do read them. We override the entrypoint and run build/lamina-server with our
-# own config; --pack is gone upstream (the native GGUFs are the weight source).
-# Rollback: run-unsloth-eddoursul-strata.sh + *-strata.json.
+# The image builds THIS FORK from the Dockerfile sitting next to this script (upstream removed its own
+# image, db378e8ba, so this recipe is fork-local and lives with its only consumer):
+#   docker build -f ~/dotfiles/lamina/Dockerfile -t lamina:main \
+#     --build-arg CUDA_ARCHITECTURES="86-real;89-real" --build-arg JOBS=6 ~/lamina
+# BuildKit takes the ignore from Dockerfile.dockerignore beside it (58 MB of context, against the
+# checkout's 5 GB); build from a checkout whose tracked files match the commit you mean. The image's
+# programs sit flat in /opt/lamina/build: lamina-server, with the engine beside it. Since upstream's
+# ef99402c8..3aed0f4f7 there is no lamina-vision to ship at all (the image encoder is a part of the
+# server), and a config's "vision.exe" and "vision.model" keys are read by nothing in it: they stay
+# only for the pre-lend rollback image. We override the entrypoint and run build/lamina-server with
+# our own config; --pack is gone upstream (the native GGUFs are the weight source).
+# Rollback: IMAGE=lamina:main-20261120. The strata-era runners in ~/dotfiles/strata have no image on
+# this box any more (2026-11-20), so that path is a rebuild from its own source, not a tag.
 #
 # The model files, MTP draft layer and learned expert profile are already under /data
 # (~/strata-data); nothing is downloaded.
