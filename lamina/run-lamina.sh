@@ -73,9 +73,8 @@ fi
 # the same problem (the encode inside the ENGINE process) is CLOSED: upstream shipped it first and
 # better, and the second CUDA context that was the last argument for it does not exist, because with
 # one engine the engine runs as a thread in the server process. See
-# ~/lamina/plans/13-in-engine-vision/CLOSED.md. The image is still on disk
-# (IMAGE=lamina:in-engine-vision) only until it is pruned; it needs a config that sets
-# "vision": {"in_engine": true}, which no config here does any more.
+# ~/lamina/plans/13-in-engine-vision/CLOSED.md. Its image is pruned; the code is reachable at the
+# git tag archive/in-engine-vision, and no config here sets the "in_engine" key that build needed.
 # Rollback to the pre-lend build of main: IMAGE=lamina:main-20261120 (main-<date> tags are kept).
 if [ -z "${IMAGE:-}" ]; then
   IMAGE=lamina:main
