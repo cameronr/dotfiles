@@ -5,7 +5,10 @@
       "id": "RTX 3090",
       "reserve": "896M"
     },
-    "RTX 4090"
+    {
+      "id": "RTX 4090",
+      "reserve": "512M"
+    }
   ],
   "args": {
     "expert-profile": "./data/expert-profile.bin",
