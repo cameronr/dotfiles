@@ -18,6 +18,7 @@
 - When working on a larger change, use Worktrunk (`wt switch --create feature-x`) to create a temporary branch for your work. This allows multiple agents to work in parallel. When you're ready to merge the changes back in, make sure to commit your changes first with an appropriate message and then use `wt merge ` to bring the changes back into the main branch. Consider if you should squash commits to keep the history cleaner.
 - Generate any temporary files in a project local directory (not in /tmp) and clean them up after use. This is to avoid polluting the system with temporary files and to ensure that the files are accessible to other agents if needed.
 - Use `timeout` with commands that might not terminate on their own. This is to prevent agents from hanging indefinitely.
+- Always run `man` as `MANPAGER="col -b" man <topic>`. The default MANPAGER here is nvim, which hangs the command.
 - Before posting any GitHub PR or Issue (title, body, comments), always run the entire text through the `unslop` skill and apply its output. Never post AI-sounding text.
 
 ## lamina on this machine (cam, not for upstream)
