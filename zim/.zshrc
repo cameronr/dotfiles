@@ -24,11 +24,12 @@ unset FZF_DEFAULT_OPTS
 # Globbing should be case sensitive, in quotes to make beautysh happy
 zstyle ':zim:glob' "case-sensitivity" sensitive
 
-# Ctrl-W should stop at path separators
+# Word motions break at / and = so KEY=VALUE and paths are several words.
+# The vi-* word widgets ignore this, they have their own word classes.
 # https://mikebian.co/fixing-word-navigation-in-zsh/
 autoload -Uz select-word-style
 select-word-style normal
-zstyle ':zle:*' word-chars "${WORDCHARS//\/}"
+zstyle ':zle:*' word-chars "${WORDCHARS//[\/=]}"
 
 # Initialize modules.
 source ${ZIM_HOME}/init.zsh
