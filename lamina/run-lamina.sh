@@ -93,10 +93,26 @@ fi
 # ~/lamina/plans/13-in-engine-vision/CLOSED.md. Its image is pruned; the code is reachable at the
 # git tag archive/in-engine-vision, and no config here sets the "in_engine" key that build needed.
 # Rollback to the pre-lend build of main: IMAGE=lamina:main-20261120 (main-<date> tags are kept).
+# Roll the config back along with the image: that build reads a "vision.exe" the current configs no
+# longer carry, so its pictures are off until the config from its own commit comes back with it.
 if [ -z "${IMAGE:-}" ]; then
   IMAGE=lamina:main
   docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "run-lamina: $IMAGE not built; build it or pass IMAGE=<tag>" >&2; exit 1; }
 fi
+
+# Which program the image runs, and whether it takes a subcommand. Since the CLI v2 (70d0f20f1,
+# 22ce1ffc6) the server is `lamina` and `serve` is a subcommand that must come first. A pre-v0.5
+# image runs `lamina-server` with no subcommand, and an image from before 2026-11-15 ships the
+# ENGINE as `lamina` next to `lamina-server`, so the choice keys on lamina-server being there:
+# that is the program those releases ran. Deciding here keeps a rollback image on its own layout.
+PROG=$(docker run --rm --entrypoint sh "$IMAGE" -c \
+       'if [ -x /opt/lamina/build/lamina-server ]; then echo lamina-server; else echo lamina; fi')
+case "$PROG" in
+  lamina)        SUBCMD=(serve) ;;
+  lamina-server) SUBCMD=() ;;
+  *) echo "run-lamina: $IMAGE has no /opt/lamina/build/lamina and no lamina-server" >&2; exit 1 ;;
+esac
+echo "run-lamina: $IMAGE runs /opt/lamina/build/$PROG${SUBCMD:+ ${SUBCMD[*]}}"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "run-lamina: checks passed. image=$IMAGE conf=$CONF gpus=$GPUS available=$(( $(awk '/^MemAvailable:/{print int($2/1048576)}' /proc/meminfo) )) GiB (no launch)"
@@ -132,6 +148,6 @@ docker run --rm \
   -e "LAMINA_API_KEY=$(cat "$KEY_FILE")" \
   -e "LAMINA_ALLOWED_HOSTS=mediabox.theringfamily.org,mediabox" \
   -e "LAMINA_DRAFT_PROXY=${LAMINA_DRAFT_PROXY:-0}" \
-  --entrypoint /opt/lamina/build/lamina \
+  --entrypoint "/opt/lamina/build/$PROG" \
   "$IMAGE" \
-  serve --config /cfg/lamina.json --host 0.0.0.0 --port 8080
+  "${SUBCMD[@]}" --config /cfg/lamina.json --host 0.0.0.0 --port 8080

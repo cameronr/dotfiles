@@ -462,9 +462,13 @@ def main() -> None:
             print("  the learned expert profile was restored")
         if a.restart:
             print(f"\nrestarting the prod {PROD_CONTAINER} server via {a.restart_script}")
-            start_arm(a.restart_script, PROD_CONTAINER, "all", a.restart_port,
-                      out_root / "restart.log", detach=True)
-            print(f"  leaving it loading in the background (port {a.restart_port}); see {out_root / 'restart.log'}")
+            runner = start_arm(a.restart_script, PROD_CONTAINER, "all", a.restart_port,
+                               out_root / "restart.log", detach=True)
+            if wait_ready(runner, a.restart_port, a.ready_timeout):
+                print(f"  prod is up on port {a.restart_port}, inference answers again")
+            else:
+                print(f"  PROD DID NOT COME UP on port {a.restart_port}: inference stays DOWN until "
+                      f"someone starts it. Its own log: {out_root / 'restart.log'}", file=sys.stderr)
 
     if not ok:
         sys.exit("\nno profile produced results for both arms; see the output above")
