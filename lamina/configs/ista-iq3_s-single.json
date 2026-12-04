@@ -2,10 +2,7 @@
   "model": "/data/models/IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
   "chat_template_file": "/data/chat-templates/chat-template-froggeric-v22.5.jinja",
   "gpu": [
-    {
-      "id": "RTX 3090",
-      "reserve": "896M"
-    }
+    "0,reserve=700M"
   ],
   "args": {
     "expert-profile": "./data/expert-profile.bin",

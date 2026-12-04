@@ -1,9 +1,7 @@
 {
   "model": "/data/models/unsloth-UD-IQ4_XS-v31/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
   "chat_template_file": "/data/chat-templates/chat-template-froggeric-v22.5.jinja",
-  "gpu": [
-    "auto,reserve=896M"
-  ],
+  "gpu": ["0,reserve=700M"],
   "args": {
     "expert-profile": "./data/expert-profile.bin",
     "adapt-swaps": 80,
