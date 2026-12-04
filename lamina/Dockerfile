@@ -1,12 +1,19 @@
 # The fork's prod image (lamina). Upstream removed its own image (db378e8ba); this one lives here,
 # beside run-lamina.sh, which is its only consumer and overrides the entrypoint with its own
-# lamina-server --config call. The build stage is upstream's portable preset (build.sh); the
-# lamina-server and the engine sit flat in /opt/lamina/build. Since upstream's image encoder became
-# a part of the server (ef99402c8 through 3aed0f4f7) there is no lamina-vision program to ship;
-# a recipe building a base that still has one (up to 92b222d89) must keep it in the COPY below.
+# `lamina serve --config` call. The build stage is upstream's portable preset (build.sh); the
+# server is the only program shipped. Since the CLI v2 work (70d0f20f1, 22ce1ffc6) it is named
+# `lamina` rather than `lamina-server`, it takes subcommands (`lamina serve|check|bench|write-config`),
+# and it runs the engine in its own process through in-process channels (lamina_serve_io): the
+# separate `lamina-engine` binary is for tests and measurements and stays in the build folder, out
+# of the release component and out of this image. Programs sit flat in /opt/lamina/build, and the
+# image encoder is a part of the server (ef99402c8 through 3aed0f4f7), so there is no lamina-vision
+# to ship; a recipe building a base that still has one (up to 92b222d89) must keep it in the COPY below.
 #
 #   docker build -f ~/dotfiles/lamina/Dockerfile -t lamina:main \
 #     --build-arg CUDA_ARCHITECTURES="86-real;89-real" --build-arg JOBS=6 ~/lamina
+#
+# Videos need ffmpeg and ffprobe 5.1 or newer (docs/USING.md#videos); the runtime stage installs
+# them, so videos and the ffmpeg-only picture formats work here.
 #
 # The context is the checkout, so build from one that is clean: the ignore comes from
 # Dockerfile.dockerignore next to this file, and without it the context is the checkout's build
@@ -29,14 +36,20 @@ RUN sh build.sh portable -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHITECTURES" ${JOBS
 
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 NVIDIA_DRIVER_CAPABILITIES=compute,utility
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgomp1 libssl3 tini \
-    && rm -rf /var/lib/apt/lists/*
+# ffmpeg and ffprobe, 5.1 or newer (docs/USING.md#videos): the server reads videos through them, and
+# TIFF, AVIF and HEIF pictures through them when its own decoders do not reach one. Ubuntu 24.04
+# ships 6.1. Without them the server prints "videos are off" as the model loads and pictures work.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgomp1 libssl3 tini ffmpeg \
+    && rm -rf /var/lib/apt/lists/* && ffprobe -version | head -1
 WORKDIR /opt/lamina
-# the base expert profile the configs' "--expert-profile ./data/expert-profile.bin" reads relative to this folder,
-# the same file the old COPY . . layout baked in; the learned profile under /data replaces it at start when it fits
-COPY data/expert-profile.bin data/
-COPY --from=build /opt/lamina/dist/lamina /opt/lamina/dist/lamina-server build/
+COPY --from=build /opt/lamina/dist/ build/
+# No data/ in the image. The programs embed every data/expert-profiles file since f386e6e7e, so
+# --expert-profile builtin picks one by the model's shape, and a config still naming the old
+# ./data/expert-profile.bin takes the built-in with a legacy_expert_profile_path log line. The chat
+# template a config names as "chat_template_file" lives under /data (see the configs) rather than
+# here: a config naming a template it cannot read stops the server, and a baked path would break the
+# moment prod runs on an older image, where the file is not there at all.
 VOLUME ["/data"]
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["/opt/lamina/build/lamina-server", "--help"]
+CMD ["/opt/lamina/build/lamina", "serve", "--help"]

@@ -7,22 +7,26 @@
 #     --build-arg CUDA_ARCHITECTURES="86-real;89-real" --build-arg JOBS=6 ~/lamina
 # BuildKit takes the ignore from Dockerfile.dockerignore beside it (58 MB of context, against the
 # checkout's 5 GB); build from a checkout whose tracked files match the commit you mean. The image's
-# programs sit flat in /opt/lamina/build: lamina-server, with the engine beside it. Since upstream's
-# ef99402c8..3aed0f4f7 there is no lamina-vision to ship at all (the image encoder is a part of the
-# server), and a config's "vision.exe" and "vision.model" keys are read by nothing in it: they stay
-# only for the pre-lend rollback image. We override the entrypoint and run build/lamina-server with
-# our own config; --pack is gone upstream (the native GGUFs are the weight source).
+# programs sit flat in /opt/lamina/build: one program, the server, named `lamina` since upstream's
+# CLI v2 (70d0f20f1, 22ce1ffc6) and running the engine inside its own process. `lamina-engine` is for
+# tests and measurements and is not installed. Since upstream's ef99402c8..3aed0f4f7 there is no
+# lamina-vision to ship at all (the image encoder is a part of the server); a config's "vision.exe"
+# is unknown to it and "vision.model" is accepted with no effect (docs/PARAMETERS.md), so no config
+# here carries either. We override the entrypoint and run build/lamina with `serve` and our own
+# config, because the CLI v2 refuses options before the command. --pack is gone upstream (the native
+# GGUFs are the weight source).
 # Rollback: IMAGE=lamina:main-20261120. The strata-era runners in ~/dotfiles/strata have no image on
 # this box any more (2026-11-20), so that path is a rebuild from its own source, not a tag.
 #
 # The configs/ here are in the shape the server itself writes: top-level "model", the cards as "gpu"
 # (named, so a --gpus device=N run cannot silently move the model), and "args" as an object holding
 # only what differs from the engine's defaults. Regenerate rather than hand-edit after an engine
-# upgrade:  docker run --rm --gpus all --entrypoint /opt/lamina/build/lamina-server \
+# upgrade:  docker run --rm --gpus all --entrypoint /opt/lamina/build/lamina \
 #   -v ~/strata-data:/data:ro -v <conf>:/cfg/lamina.json:ro -v <out-dir>:/out \
-#   lamina:main --config /cfg/lamina.json --write-config /out/<conf>
-# then strip the vision.cuda_device it pins.  lamina-server --config <conf> --check prints the
-# resolved engine line, which is how you prove a rewrite starts the same process it replaces.
+#   lamina:main write-config /out/<conf> --config /cfg/lamina.json
+# then strip the vision.cuda_device it pins.  `lamina check --config /cfg/lamina.json` says whether
+# the resolved config can start (exit 1 when it cannot), which is how you prove a rewrite starts the
+# same process it replaces.
 #
 # The model files, MTP draft layer and learned expert profile are already under /data
 # (~/strata-data); nothing is downloaded.
@@ -80,7 +84,7 @@ else
   CONF="${CONF:-ud-iq4_xs-v31-single.json}"
 fi
 # Default: lamina:main, a build of fork main. Since upstream's ef99402c8..3aed0f4f7 that build
-# encodes pictures inside lamina-server itself, on the engine's kernels, borrowing the engine's
+# encodes pictures inside the server itself, on the engine's kernels, borrowing the engine's
 # expert-cache slots for each picture ("vision": {"gpu": true, "lend": true}) and holding nothing on
 # a card between pictures; there is no lamina-vision binary in it at all. The fork's own answer to
 # the same problem (the encode inside the ENGINE process) is CLOSED: upstream shipped it first and
@@ -128,6 +132,6 @@ docker run --rm \
   -e "LAMINA_API_KEY=$(cat "$KEY_FILE")" \
   -e "LAMINA_ALLOWED_HOSTS=mediabox.theringfamily.org,mediabox" \
   -e "LAMINA_DRAFT_PROXY=${LAMINA_DRAFT_PROXY:-0}" \
-  --entrypoint /opt/lamina/build/lamina-server \
+  --entrypoint /opt/lamina/build/lamina \
   "$IMAGE" \
-  --config /cfg/lamina.json --host 0.0.0.0 --port 8080
+  serve --config /cfg/lamina.json --host 0.0.0.0 --port 8080

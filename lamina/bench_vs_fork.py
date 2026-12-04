@@ -13,12 +13,13 @@ honours PORT, CONF and IMAGE, so an image-vs-image sweep points both arms at ~/l
 --image-X (the old strata arm still works through its run-unsloth.sh).  An API key in ~/strata-data/api-key
 (which the fork's script creates and requires) is passed to bench clients that need one.
 
-The bench runner comes from the arm's own image: a new-layout image runs
-`docker exec <arm> /opt/lamina/build/lamina-server --bench-url http://127.0.0.1:8080` inside its container
-(its LAMINA_API_KEY is already in the exec's env), an older image runs its own tools/lamina_bench.py with
-its .venv there instead.  Both write a results.json under ~/strata-data/bench-staging (= /data/bench-staging
-in the container), which the sweep moves to the arm's results folder; the table and the printed
-`lamina-server --bench-compare` command read that one schema.
+The bench runner comes from the arm's own image: a CLI v2 image runs
+`docker exec <arm> /opt/lamina/build/lamina bench --url http://127.0.0.1:8080` inside its container, a
+lamina-server image (up to 0.4) runs `/opt/lamina/build/lamina-server --bench-url ...`, and its
+LAMINA_API_KEY is already in the exec's env either way.  An older image runs its own
+tools/lamina_bench.py with its .venv there instead.  All three write a results.json under
+~/strata-data/bench-staging (= /data/bench-staging in the container), which the sweep moves to the
+arm's results folder; the table and the printed compare command read that one schema.
 
 Profiles pick the cards (the run-lamina.sh pairing: "all" gets each repo's dual config, anything else the
 single one): dual = both cards, single-3090 / single-4090 = that card alone.  Each profile runs the full A/B
@@ -31,7 +32,8 @@ lamina container (including the one serving this agent) is stopped for the sweep
 with the --restart-script at the end.
 
 Prints a per-metric table (medians over rounds, decode tok/s, TTFT, 4K/16K prefill, agent cache hit, a
-geometric-mean score) and the exact `lamina-server --bench-compare` command for the per-test detail.
+geometric-mean score) and the exact compare command (`lamina bench --compare`, or the arm's own
+`--bench-compare`) for the per-test detail.
 Results stay under ~/strata-data/bench/ab-fork/<date>/<profile>/<arm>/round<N>/ . An explicit --image-A is
 exported as IMAGE to that arm's launch script (the arm runs exactly the checked image); --image-B works the
 same way, but the fork's script names its image by container name, so tagging the build is enough there.
@@ -190,14 +192,18 @@ def wait_ready(runner: subprocess.Popen, port: int, timeout: float) -> bool:
 
 
 def bench_style(image: str) -> str | None:
-    """How the arm's image can be benched from inside: "new" when its lamina-server speaks --bench-url,
-    "old" when it carries tools/lamina_bench.py and the .venv to run it, else None. The probe run needs no
-    GPU; the flat build/ layout of a new image has no tools/, so old wins when both could match."""
+    """How the arm's image can be benched from inside: "cli2" when its `lamina` takes the `bench`
+    subcommand (70d0f20f1, 22ce1ffc6), "new" when its lamina-server speaks --bench-url, "old" when it
+    carries tools/lamina_bench.py and the .venv to run it, else None. The probe run needs no GPU; the
+    flat build/ layout of a new image has no tools/, so old wins when both could match, and an image
+    that ships both programs (up to 92b222d89) takes its lamina-server's --bench-url."""
     p = docker(["run", "--rm", "--entrypoint", "sh", image, "-c",
                 "if [ -x /opt/lamina/.venv/bin/python ] && [ -f /opt/lamina/tools/lamina_bench.py ]; then echo old; "
-                "elif grep -aq -- --bench-url /opt/lamina/build/lamina-server; then echo new; else echo none; fi"],
+                "elif grep -aq -- --bench-url /opt/lamina/build/lamina-server; then echo new; "
+                "elif [ -x /opt/lamina/build/lamina ] && ! grep -aq -- --bench-url /opt/lamina/build/lamina; "
+                "then echo cli2; else echo none; fi"],
                check=False)
-    return {"old": "old", "new": "new"}.get(p.stdout.strip())
+    return {"old": "old", "new": "new", "cli2": "cli2"}.get(p.stdout.strip())
 
 
 def run_bench(style: str, container: str, out_dir: Path, stage_rel: str, runs: int, clients: int | None,
@@ -212,12 +218,19 @@ def run_bench(style: str, container: str, out_dir: Path, stage_rel: str, runs: i
         os.chmod(stage, 0o777)   # the bench writes as the container's user; open the staging door for it
     except OSError:
         pass                     # a leftover owned by someone else: fine, the bench runs as root anyway
-    if style == "new":   # the key is already in the container's env (LAMINA_API_KEY), where the exec inherits it
-        cmd = ["docker", "exec", container, "/opt/lamina/build/lamina-server",
-               "--bench-url", f"http://127.0.0.1:{CTR_PORT}", "--bench-runs", str(runs),
-               "--bench-out", f"/data/{stage.relative_to(STAGING.parent)}"]
-        if clients:
-            cmd += ["--bench-clients", str(clients)]
+    if style in ("cli2", "new"):   # the key is already in the container's env (LAMINA_API_KEY), where the exec inherits it
+        if style == "cli2":
+            cmd = ["docker", "exec", container, "/opt/lamina/build/lamina", "bench",
+                   "--url", f"http://127.0.0.1:{CTR_PORT}", "--runs", str(runs),
+                   "--out", f"/data/{stage.relative_to(STAGING.parent)}"]
+            if clients:
+                cmd += ["--clients", str(clients)]
+        else:
+            cmd = ["docker", "exec", container, "/opt/lamina/build/lamina-server",
+                   "--bench-url", f"http://127.0.0.1:{CTR_PORT}", "--bench-runs", str(runs),
+                   "--bench-out", f"/data/{stage.relative_to(STAGING.parent)}"]
+            if clients:
+                cmd += ["--bench-clients", str(clients)]
     else:
         cmd = ["docker", "exec", "-w", "/opt/lamina", container, ".venv/bin/python", "tools/lamina_bench.py",
                "--url", f"http://127.0.0.1:{CTR_PORT}", "--runs", str(runs),
@@ -343,9 +356,10 @@ def sweep(profile: str, gpus: str, arms: dict[str, dict], rounds: int, runs: int
             print(pad + trow(label, str(va), str(vb), f"{delta:+.1f}%") + ("" if good else "  <"))
         def in_ctr(p: Path) -> str:   # reports live under ~/strata-data, which run-lamina.sh mounts at /data
             return "/data" + str(p)[len(str(HOME / "strata-data")):]
+        prog, cmp_ = ("/opt/lamina/build/lamina", "bench --compare") if arms["B"]["bench"] == "cli2" \
+            else ("/opt/lamina/build/lamina-server", "--bench-compare")
         print(f"per-test detail: docker run --rm -v {HOME / 'strata-data'}:/data --entrypoint "
-              f"/opt/lamina/build/lamina-server {arms['B']['image']} --bench-compare {in_ctr(latest['B'])} "
-              f"{in_ctr(latest['A'])}")
+              f"{prog} {arms['B']['image']} {cmp_} {in_ctr(latest['B'])} {in_ctr(latest['A'])}")
     return latest
 
 
@@ -425,7 +439,7 @@ def main() -> None:
     for k in arms:
         if not arms[k]["bench"]:
             sys.exit(f"arm {k}: image '{arms[k]['image']}' offers no bench "
-                     "(no lamina-server --bench-url and no tools/lamina_bench.py)")
+                     "(no `lamina bench`, no lamina-server --bench-url and no tools/lamina_bench.py)")
     lp = a.learned_profile.expanduser().resolve() if a.learned_profile else LEARNED_PROFILE
     lpbak = lp.with_suffix(".sweep-bak")
     ok = False

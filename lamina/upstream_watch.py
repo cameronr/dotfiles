@@ -238,7 +238,7 @@ def build_fork(fork_sha: str, fork_dirty: bool, arch: str) -> str:
         fail("build_fork", tag)
     # the fork's launch script runs the image named after its container (lamina), so :latest
     # is what the arm actually runs; the watch-<sha> tag is what prune() keeps history by.
-    # (Prod migrated to the lamina-era image 2026-10-31: run-lamina.sh starts lamina-server
+    # (Prod migrated to the lamina-era image 2026-10-31: run-lamina.sh starts the server with `lamina serve`,
     # directly, so a rebuilt image is bootable and :latest moves unconditionally again.)
     if run(["docker", "tag", tag, "lamina:latest"], 60) != 0:
         fail("build_fork", "lamina:latest")
