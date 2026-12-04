@@ -50,6 +50,7 @@ import shutil
 import math
 import os
 import pwd
+import signal
 import statistics
 import subprocess
 import sys
@@ -57,6 +58,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import NoReturn
 
 
 def real_home() -> Path:
@@ -475,5 +477,13 @@ def main() -> None:
     print(f"\nresults: {out_root}")
 
 
+def _interrupt(sig: int, _frm: object) -> NoReturn:
+    """Turn a signal into an exception so the try/finally blocks run: a killed sweep would otherwise
+       leave llama-swap paused (every request a 503) and the learned expert profile cleared."""
+    raise SystemExit(f"terminated by signal {sig}")
+
+
 if __name__ == "__main__":
+    for _s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(_s, _interrupt)
     main()
