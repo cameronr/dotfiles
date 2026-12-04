@@ -1,5 +1,6 @@
 {
   "model": "/data/models/IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+  "chat_template_file": "/data/chat-templates/chat-template-froggeric-v22.5.jinja",
   "gpu": [
     {
       "id": "RTX 3090",
@@ -12,9 +13,10 @@
     "prompt-split": 20,
     "adapt-swaps": 80,
     "adapt-decay": 0.97,
-    "mtp": "/data/mtp/rt",
     "kv": "int8",
-    "head-split": 0
+    "head-split": 0,
+    "drafter": "/data/models/Lamina-Qwen3.8-Flash-Next-MTP.gguf",
+    "pcie-frac": 0
   },
   "cwd": "/opt/lamina",
   "model_name": "qwen3.8-flash-next-iq3_s",
@@ -32,9 +34,7 @@
   "reasoning_effort": "low",
   "reasoning_loop_recovery": "stop",
   "vision": {
-    "exe": "/opt/lamina/build-vision/bin/lamina-vision",
-    "mmproj": "/data/models/mmproj-Qwen3.8-Flash-Next-BF16.gguf",
-    "model": "/data/models/IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+    "mmproj": "/data/models/mmproj-Qwen3.8-Flash-Next-Q8_0.gguf",
     "gpu": true,
     "lend": true,
     "max_tokens": 1024
