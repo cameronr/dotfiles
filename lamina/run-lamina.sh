@@ -81,12 +81,14 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 if [ "$GPUS" = "all" ]; then
   CONF="${CONF:-ud-iq4_xs-v31-dual.json}"
 else
-  # The -nomg config is the single-card one: its "gpu" is "auto,reserve=896M", so it binds whatever
-  # card the container sees. ud-iq4_xs-v31-single.json names the RTX 3090, and a config naming a card
-  # the container cannot see is a start failure ("gpu" RTX 3090: no GPU is RTX 3090), which killed the
-  # 4090-only llama-swap model (checked with `lamina check` on --gpus device=0, and on the 0.4 image
-  # too, so it predates the v0.5 promotion). Pass CONF= to name a card on purpose.
-  CONF="${CONF:-ud-iq4_xs-v31-single-nomg.json}"
+  # The single-card config's "gpu" is "auto,reserve=896M", so it binds whatever card the container
+  # sees. It used to be a second file, -nomg, named for the --main-gpu flag it dropped back when the
+  # configs were flag lists; the flag left the shape months ago and the two files differed only in
+  # "gpu". The named-card one is retired to configs/.trash: a config naming a card the container
+  # cannot see is a start failure ("gpu" RTX 3090: no GPU is RTX 3090), which was killing the
+  # 4090-only llama-swap model (checked with `lamina check --gpus device=0`, on the 0.4 image too,
+  # so it predates the v0.5 promotion). Pass CONF= to name a card on purpose.
+  CONF="${CONF:-ud-iq4_xs-v31-single.json}"
 fi
 # Default: lamina:main, a build of fork main. Since upstream's ef99402c8..3aed0f4f7 that build
 # encodes pictures inside the server itself, on the engine's kernels, borrowing the engine's
